@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+{% block header %}Tableau de Bord{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-3 mb-4">
+        <div class="card text-white bg-primary">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ stats.produits }}</h4>
+                        <p>Produits</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-box fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-4">
+        <div class="card text-white bg-success">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ stats.fournisseurs }}</h4>
+                        <p>Fournisseurs</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-truck fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-4">
+        <div class="card text-white bg-warning">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ stats.chantiers }}</h4>
+                        <p>Chantiers</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-hard-hat fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3 mb-4">
+        <div class="card text-white bg-info">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <h4>{{ stats.offres }}</h4>
+                        <p>Offres Prix</p>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="fas fa-tags fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5>Derniers Produits Ajoutés</h5>
+            </div>
+            <div class="card-body">
+                {% if derniers_produits %}
+                    <div class="list-group">
+                        {% for produit in derniers_produits %}
+                            <div class="list-group-item">
+                                <h6 class="mb-1">{{ produit.nom }}</h6>
+                                <small class="text-muted">{{ produit.categorie }} - {{ produit.unite }}</small>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted">Aucun produit enregistré</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5>Chantiers Actifs</h5>
+            </div>
+            <div class="card-body">
+                {% if chantiers_actifs %}
+                    <div class="list-group">
+                        {% for chantier in chantiers_actifs %}
+                            <div class="list-group-item">
+                                <h6 class="mb-1">{{ chantier.nom }}</h6>
+                                <small class="text-muted">{{ chantier.adresse[:50] }}{% if chantier.adresse|length > 50 %}...{% endif %}</small>
+                                {% if chantier.latitude and chantier.longitude %}
+                                    <span class="badge bg-success mt-1">
+                                        <i class="fas fa-map-marker-alt me-1"></i>Localisé
+                                    </span>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted">Aucun chantier actif</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h5>Offres Récentes</h5>
+            </div>
+            <div class="card-body">
+                {% if offres_recentes %}
+                    <div class="list-group">
+                        {% for offre in offres_recentes %}
+                            <div class="list-group-item">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <h6 class="mb-1">{{ offre.produit.nom }}</h6>
+                                        <small class="text-muted">{{ offre.fournisseur.nom }}</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <strong class="text-success">{{ "%.2f"|format(offre.prix) }} FCFA</strong>
+                                        <br>
+                                        <small class="text-muted">{{ offre.delai_livraison }}j</small>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted">Aucune offre récente</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Section Statistiques Avancées -->
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>Top Produits par Nombre d'Offres</h5>
+            </div>
+            <div class="card-body">
+                {% if produits_populaires %}
+                    <div class="list-group">
+                        {% for produit, nb_offres in produits_populaires %}
+                            <div class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-1">{{ produit.nom }}</h6>
+                                    <small class="text-muted">{{ produit.categorie }}</small>
+                                </div>
+                                <span class="badge bg-primary rounded-pill">{{ nb_offres }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted">Aucune statistique disponible</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5>Chantiers Localisés</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span>Chantiers avec GPS</span>
+                    <span class="badge bg-success">{{ stats.chantiers_localises }}/{{ stats.chantiers }}</span>
+                </div>
+                <div class="progress mb-4" style="height: 10px;">
+    {% set pourcentage = (stats.chantiers_localises / stats.chantiers * 100) if stats.chantiers > 0 else 0 %}
+    <div class="progress-bar bg-success" role="progressbar" style=" width: {{ pourcentage }}% " >
+        {{ "%.1f"|format(pourcentage) }}%
+    </div>
+</div>
+                {% if chantiers_non_localises %}
+                    <small class="text-muted d-block mb-2">Chantiers à localiser :</small>
+                    <div class="list-group">
+                        {% for chantier in chantiers_non_localises %}
+                            <div class="list-group-item py-2">
+                                <small>{{ chantier.nom }}</small>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

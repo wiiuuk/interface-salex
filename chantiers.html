@@ -1,0 +1,847 @@
+{% extends "base.html" %}
+
+{% block head %}
+{{ super() }}
+<!-- Inclure Leaflet pour les cartes -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+{% endblock %}
+
+{% block title %}Gestion des Chantiers{% endblock %}
+{% block header %}Gestion des Chantiers{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalChantier">
+        <i class="fas fa-plus me-2"></i>Nouveau Chantier
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nom</th>
+                        <th>Adresse</th>
+                        <th>Date Début</th>
+                        <th>Date Fin</th>
+                        <th>Coordonnées</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for chantier in chantiers %}
+                    <tr>
+                        <td>{{ chantier.id }}</td>
+                        <td>
+                            <strong>{{ chantier.nom }}</strong>
+                            {% if chantier.date_fin %}
+                                <span class="badge bg-{% if chantier.est_actif %}success{% else %}secondary{% endif %} ms-1">
+                                    {% if chantier.est_actif %}Actif{% else %}Terminé{% endif %}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <small>{{ chantier.adresse[:60] }}{% if chantier.adresse|length > 60 %}...{% endif %}</small>
+                        </td>
+                        <td>{{ chantier.date_debut or 'Non définie' }}</td>
+                        <td>{{ chantier.date_fin or 'En cours' }}</td>
+                        <td>
+                            {% if chantier.latitude and chantier.longitude %}
+                                <span class="badge bg-success">
+                                    <i class="fas fa-map-marker-alt me-1"></i>GPS OK
+                                </span>
+                                <small class="d-block text-muted">{{ chantier.latitude|round(4) }}, {{ chantier.longitude|round(4) }}</small>
+                            {% else %}
+                                <span class="badge bg-warning">
+                                    <i class="fas fa-map-marker-alt me-1"></i>À localiser
+                                </span>
+                            {% endif %}
+                        </td>
+                        
+
+                        <td class="table-actions">
+    <div class="btn-group btn-group-sm" role="group">
+        <button class="btn btn-outline-primary" 
+                data-action="edit" 
+                data-id="{{ chantier.id }}"
+                title="Modifier">
+            <i class="fas fa-edit"></i>
+        </button>
+        <button class="btn btn-outline-info" 
+                data-action="geolocate" 
+                data-id="{{ chantier.id }}"
+                title="Géolocaliser">
+            <i class="fas fa-map-marker-alt"></i>
+        </button>
+        <button class="btn btn-outline-danger" 
+                data-action="delete" 
+                data-id="{{ chantier.id }}"
+                title="Supprimer">
+            <i class="fas fa-trash"></i>
+        </button>
+    </div>
+</td>
+
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted">
+                            <i class="fas fa-hard-hat fa-2x mb-2 d-block"></i>
+                            Aucun chantier enregistré
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Nouveau Chantier -->
+<div class="modal fade" id="modalChantier" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('ajouter_chantier') }}" id="formChantier">
+                <input type="hidden" name="chantier_id" id="chantierId">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalChantierTitle">Nouveau Chantier</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Nom du chantier *</label>
+                                <input type="text" class="form-control" name="nom" id="chantierNom" required 
+                                       placeholder="Ex: Construction Villa Abidjan">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Localisation *</label>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" name="adresse" id="chantierAdresse" required 
+                                           placeholder="Ex: Cocody, Abidjan, Côte d'Ivoire">
+                                    <button type="button" class="btn btn-outline-secondary" onclick="suggestAddress()" title="Suggérer l'adresse">
+                                        <i class="fas fa-search-location"></i>
+                                    </button>
+                                </div>
+                                <div id="addressSuggestions" class="dropdown-menu w-100"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Date de début</label>
+                                <input type="date" class="form-control" name="date_debut" id="chantierDateDebut">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Date de fin prévue</label>
+                                <input type="date" class="form-control" name="date_fin" id="chantierDateFin">
+                            </div>
+                        </div>
+                    </div>
+                    
+                   
+                    
+                    <!-- Coordonnées GPS (cachées par défaut) -->
+                    <div class="row" id="coordsSection" style="display: none;">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Latitude</label>
+                                <input type="number" step="any" class="form-control" name="latitude" id="chantierLatitude" readonly>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Longitude</label>
+                                <input type="number" step="any" class="form-control" name="longitude" id="chantierLongitude" readonly>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="alert alert-info">
+                        <small>
+                            <i class="fas fa-info-circle me-1"></i>
+                            <strong>Conseil :</strong> Pour une meilleure précision de localisation, 
+                            indiquez une adresse complète (quartier, ville, pays). Utilisez le bouton 
+                            <i class="fas fa-search-location"></i> pour des suggestions.
+                        </small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-1"></i>Annuler
+                    </button>
+                    <button type="submit" class="btn btn-primary" id="submitChantierBtn">
+                        <i class="fas fa-save me-1"></i>Enregistrer le chantier
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Géolocalisation Amélioré -->
+<div class="modal fade" id="modalGeoloc" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-map-marker-alt me-2"></i>Géolocalisation du Chantier
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="geolocContent">
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary mb-3" role="status">
+                            <span class="visually-hidden">Chargement...</span>
+                        </div>
+                        <p class="text-muted">Recherche de la localisation...</p>
+                    </div>
+                </div>
+                <div id="mapContainer" style="display: none;">
+                    <div class="mb-3">
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle me-1"></i>
+                            Déplacez le marqueur pour ajuster la position exacte du chantier
+                        </small>
+                    </div>
+                    <div id="map" style="height: 400px; border-radius: 0.375rem;" class="border"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i>Fermer
+                </button>
+                <button type="button" class="btn btn-success" id="confirmGeolocBtn" style="display: none;">
+                    <i class="fas fa-check me-1"></i>Confirmer la localisation
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ========== CODE OPTIMISÉ - REMPLACER TOUT L'ANCIEN SCRIPT ==========
+
+// Variables globales avec cache
+let map = null;
+let marker = null;
+let currentChantierId = null;
+let addressCache = new Map();
+let geocodingInProgress = false;
+
+// Debounce function pour limiter les appels API
+function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        const later = () => {
+            clearTimeout(timeout);
+            func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+    };
+}
+
+// Fonction optimisée pour suggérer une adresse
+const suggestAddressOptimized = debounce(function() {
+    const addressInput = document.getElementById('chantierAdresse');
+    const query = addressInput.value.trim();
+    
+    if (!query || query.length < 3) {
+        hideAddressSuggestions();
+        return;
+    }
+    
+    // Vérifier le cache d'abord
+    if (addressCache.has(query)) {
+        showAddressSuggestions(addressCache.get(query));
+        return;
+    }
+    
+    // Indicateur de chargement
+    const dropdown = document.getElementById('addressSuggestions');
+    dropdown.innerHTML = `
+        <div class="dropdown-item text-center">
+            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+            Recherche...
+        </div>
+    `;
+    dropdown.classList.add('show');
+    
+    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&addressdetails=1`)
+        .then(response => {
+            if (!response.ok) throw new Error('Erreur API');
+            return response.json();
+        })
+        .then(data => {
+            if (data && data.length > 0) {
+                const suggestions = data.map(item => item.display_name);
+                addressCache.set(query, suggestions);
+                showAddressSuggestions(suggestions);
+            } else {
+                hideAddressSuggestions();
+            }
+        })
+        .catch(error => {
+            console.error('Erreur suggestions:', error);
+            hideAddressSuggestions();
+        });
+}, 300);
+
+// Fonctions d'affichage des suggestions (GARDER ces fonctions)
+function showAddressSuggestions(suggestions) {
+    const dropdown = document.getElementById('addressSuggestions');
+    dropdown.innerHTML = suggestions.map(addr => 
+        `<button type="button" class="dropdown-item small" onclick="selectAddress('${addr.replace(/'/g, "\\'")}')">
+            <i class="fas fa-map-marker-alt text-muted me-2"></i>${addr}
+        </button>`
+    ).join('');
+    dropdown.classList.add('show');
+}
+
+function hideAddressSuggestions() {
+    const dropdown = document.getElementById('addressSuggestions');
+    dropdown.classList.remove('show');
+    dropdown.innerHTML = '';
+}
+
+function selectAddress(address) {
+    document.getElementById('chantierAdresse').value = address;
+    hideAddressSuggestions();
+    showAlert('Adresse sélectionnée ✓', 'success');
+}
+
+// Fonction pour éditer un chantier (GARDER cette fonction)
+function editerChantier(id) {
+    fetch(`/get_chantier/${id}`)
+        .then(response => {
+            if (!response.ok) throw new Error('Erreur réseau: ' + response.status);
+            return response.json();
+        })
+        .then(data => {
+            if (data.error) {
+                throw new Error(data.error);
+            }
+            
+            // Pré-remplir le formulaire
+            document.getElementById('chantierId').value = data.id;
+            document.getElementById('chantierNom').value = data.nom || '';
+            document.getElementById('chantierAdresse').value = data.adresse || '';
+            document.getElementById('chantierDateDebut').value = data.date_debut || '';
+            document.getElementById('chantierDateFin').value = data.date_fin || '';
+            document.getElementById('chantierLatitude').value = data.latitude || '';
+            document.getElementById('chantierLongitude').value = data.longitude || '';
+            
+            // Afficher la section des coordonnées si elles existent
+            const coordsSection = document.getElementById('coordsSection');
+            if (data.latitude && data.longitude) {
+                coordsSection.style.display = 'block';
+            } else {
+                coordsSection.style.display = 'none';
+            }
+            
+            // Mettre à jour le formulaire pour l'édition
+            document.getElementById('formChantier').action = "{{ url_for('modifier_chantier') }}";
+            document.getElementById('modalChantierTitle').textContent = 'Modifier le Chantier';
+            document.getElementById('submitChantierBtn').innerHTML = '<i class="fas fa-save me-1"></i>Modifier le chantier';
+            
+            // Ouvrir le modal
+            const modal = new bootstrap.Modal(document.getElementById('modalChantier'));
+            modal.show();
+        })
+        .catch(error => {
+            console.error('Erreur:', error);
+            showAlert('Impossible de charger les données: ' + error.message, 'danger');
+        });
+}
+
+// Fonction optimisée pour géolocaliser un chantier
+function geolocaliserChantier(id) {
+    if (geocodingInProgress) {
+        showAlert('Une recherche de localisation est déjà en cours', 'warning');
+        return;
+    }
+    
+    currentChantierId = id;
+    const modal = new bootstrap.Modal(document.getElementById('modalGeoloc'));
+    const content = document.getElementById('geolocContent');
+    const mapContainer = document.getElementById('mapContainer');
+    const confirmBtn = document.getElementById('confirmGeolocBtn');
+    
+    // Réinitialisation optimisée
+    mapContainer.style.display = 'none';
+    confirmBtn.style.display = 'none';
+    
+    content.innerHTML = `
+        <div class="text-center py-4">
+            <div class="spinner-border text-primary mb-3" role="status"></div>
+            <p class="text-muted">Recherche de la localisation...</p>
+        </div>
+    `;
+    
+    modal.show();
+    geocodingInProgress = true;
+    
+    // Timeout pour éviter les requêtes trop longues
+    const timeoutId = setTimeout(() => {
+        if (geocodingInProgress) {
+            content.innerHTML = `
+                <div class="alert alert-warning text-center">
+                    <i class="fas fa-clock fa-2x mb-3 text-warning"></i>
+                    <h6>Recherche trop longue</h6>
+                    <p class="mb-0">Veuillez réessayer ou vérifier votre connexion.</p>
+                </div>
+            `;
+            geocodingInProgress = false;
+        }
+    }, 10000);
+    
+    fetch(`/get_chantier/${id}`)
+        .then(response => {
+            if (!response.ok) throw new Error('Erreur réseau: ' + response.status);
+            return response.json();
+        })
+        .then(chantier => {
+            clearTimeout(timeoutId);
+            
+            if (!chantier || !chantier.adresse) {
+                content.innerHTML = `
+                    <div class="alert alert-warning text-center">
+                        <i class="fas fa-exclamation-triangle fa-2x mb-3 text-warning"></i>
+                        <h6>Aucune adresse définie</h6>
+                        <p class="mb-0">Veuillez d'abord définir une adresse pour ce chantier.</p>
+                    </div>
+                `;
+                geocodingInProgress = false;
+                return;
+            }
+            
+            // Vérifier le cache de géocodage
+            const cacheKey = `geo_${chantier.adresse}`;
+            if (addressCache.has(cacheKey)) {
+                const cachedData = addressCache.get(cacheKey);
+                displayGeolocationResult(cachedData, content, mapContainer, confirmBtn);
+                geocodingInProgress = false;
+                return;
+            }
+            
+            return fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(chantier.adresse)}&limit=1&addressdetails=1`)
+                .then(response => {
+                    if (!response.ok) throw new Error('Erreur API géocodage');
+                    return response.json();
+                })
+                .then(data => {
+                    if (data && data.length > 0) {
+                        const result = data[0];
+                        const geoData = {
+                            lat: parseFloat(result.lat),
+                            lon: parseFloat(result.lon),
+                            address: result.display_name
+                        };
+                        
+                        addressCache.set(cacheKey, geoData);
+                        displayGeolocationResult(geoData, content, mapContainer, confirmBtn);
+                    } else {
+                        content.innerHTML = `
+                            <div class="alert alert-warning text-center">
+                                <i class="fas fa-map-marker-alt fa-2x mb-3 text-warning"></i>
+                                <h6>Adresse non trouvée</h6>
+                                <p class="mb-2">Impossible de géolocaliser cette adresse.</p>
+                            </div>
+                        `;
+                    }
+                    geocodingInProgress = false;
+                });
+        })
+        .catch(error => {
+            clearTimeout(timeoutId);
+            console.error('Erreur géolocalisation:', error);
+            content.innerHTML = `
+                <div class="alert alert-danger text-center">
+                    <i class="fas fa-exclamation-circle fa-2x mb-3 text-danger"></i>
+                    <h6>Erreur de géolocalisation</h6>
+                    <p class="mb-0">${error.message}</p>
+                </div>
+            `;
+            geocodingInProgress = false;
+        });
+}
+
+// Fonction séparée pour afficher les résultats de géolocalisation
+function displayGeolocationResult(geoData, content, mapContainer, confirmBtn) {
+    content.innerHTML = `
+        <div class="alert alert-success">
+            <div class="d-flex align-items-center">
+                <i class="fas fa-check-circle fa-2x me-3"></i>
+                <div>
+                    <h6 class="mb-1">Localisation trouvée !</h6>
+                    <p class="mb-1"><strong>Adresse :</strong> ${geoData.address}</p>
+                    <p class="mb-0"><strong>Coordonnées :</strong> ${geoData.lat.toFixed(6)}, ${geoData.lon.toFixed(6)}</p>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    initMap(geoData.lat, geoData.lon, geoData.address);
+    mapContainer.style.display = 'block';
+    confirmBtn.style.display = 'block';
+}
+
+// Initialisation de la carte optimisée
+function initMap(lat, lon, address) {
+    if (map) {
+        map.remove();
+    }
+    
+    map = L.map('map', {
+        preferCanvas: true,
+        zoomControl: false
+    }).setView([lat, lon], 16);
+    
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap',
+        maxZoom: 19,
+        minZoom: 10
+    }).addTo(map);
+    
+    const customIcon = L.divIcon({
+        html: '<i class="fas fa-hard-hat text-danger fa-2x"></i>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 30],
+        className: 'custom-marker'
+    });
+    
+    marker = L.marker([lat, lon], { 
+        icon: customIcon,
+        draggable: true 
+    }).addTo(map);
+    
+    marker.bindPopup(`
+        <div class="text-center">
+            <strong>📍 Localisation</strong><br>
+            <small>${address.substring(0, 50)}${address.length > 50 ? '...' : ''}</small>
+        </div>
+    `).openPopup();
+    
+    marker.on('dragend', function(e) {
+        const newLat = marker.getLatLng().lat;
+        const newLon = marker.getLatLng().lng;
+        
+        const coordText = document.querySelector('#geolocContent .alert p:last-child');
+        if (coordText) {
+            coordText.innerHTML = `<strong>Coordonnées :</strong> ${newLat.toFixed(6)}, ${newLon.toFixed(6)}`;
+        }
+    });
+}
+
+// Fonction pour supprimer un chantier (GARDER cette fonction)
+function supprimerChantier(id) {
+    const chantierName = document.querySelector(`tr:has(button[onclick*="${id}"]) td:nth-child(2) strong`).textContent;
+    
+    if (confirm(`Êtes-vous sûr de vouloir supprimer le chantier "${chantierName}" ?\n\nCette action est irréversible.`)) {
+        fetch(`/supprimer_chantier/${id}`, { 
+            method: 'DELETE',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showAlert('✅ Chantier supprimé avec succès !', 'success');
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                throw new Error(data.message || 'Erreur inconnue');
+            }
+        })
+        .catch(error => {
+            console.error('Erreur suppression:', error);
+            showAlert('❌ Erreur lors de la suppression : ' + error.message, 'danger');
+        });
+    }
+}
+
+// Fonction utilitaire pour afficher des alertes toast (GARDER)
+function showAlert(message, type) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+    alertDiv.style.cssText = 'top: 20px; right: 20px; z-index: 1060; min-width: 300px; box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.15);';
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    document.body.appendChild(alertDiv);
+    
+    setTimeout(() => {
+        if (alertDiv.parentNode) {
+            alertDiv.remove();
+        }
+    }, 5000);
+}
+
+// Gestionnaire d'événements optimisé
+function setupEventListeners() {
+    // Debounce sur la recherche d'adresse
+    const addressInput = document.getElementById('chantierAdresse');
+    if (addressInput) {
+        addressInput.addEventListener('input', suggestAddressOptimized);
+    }
+    
+    // Event delegation pour les boutons d'action (NOUVEAU SYSTÈME)
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        
+        const action = btn.getAttribute('data-action');
+        const id = parseInt(btn.getAttribute('data-id'));
+        
+        switch(action) {
+            case 'edit':
+                editerChantier(id);
+                break;
+            case 'geolocate':
+                geolocaliserChantier(id);
+                break;
+            case 'delete':
+                supprimerChantier(id);
+                break;
+        }
+    });
+    
+    // Confirmation géolocalisation
+    const confirmBtn = document.getElementById('confirmGeolocBtn');
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', function() {
+            if (!marker) {
+                showAlert('Aucune localisation sélectionnée', 'warning');
+                return;
+            }
+            
+            const lat = marker.getLatLng().lat;
+            const lon = marker.getLatLng().lng;
+            const btn = this;
+            
+            btn.innerHTML = '<div class="spinner-border spinner-border-sm me-2"></div>Enregistrement...';
+            btn.disabled = true;
+            
+            fetch(`/geolocaliser_chantier/${currentChantierId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ latitude: lat, longitude: lon })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showAlert('✅ Coordonnées GPS enregistrées !', 'success');
+                    bootstrap.Modal.getInstance(document.getElementById('modalGeoloc')).hide();
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    throw new Error(data.message || 'Erreur inconnue');
+                }
+            })
+            .catch(error => {
+                console.error('Erreur enregistrement:', error);
+                showAlert('❌ Erreur lors de l\'enregistrement', 'danger');
+            })
+            .finally(() => {
+                btn.innerHTML = '<i class="fas fa-check me-1"></i>Confirmer la localisation';
+                btn.disabled = false;
+            });
+        });
+    }
+}
+
+// Cacher les suggestions quand on clique ailleurs (GARDER)
+document.addEventListener('click', function(e) {
+    if (!e.target.closest('#chantierAdresse') && !e.target.closest('#addressSuggestions')) {
+        hideAddressSuggestions();
+    }
+});
+
+// Reset du modal quand il se ferme (GARDER)
+document.getElementById('modalChantier').addEventListener('hidden.bs.modal', function () {
+    document.getElementById('formChantier').reset();
+    document.getElementById('formChantier').action = "{{ url_for('ajouter_chantier') }}";
+    document.getElementById('modalChantierTitle').textContent = 'Nouveau Chantier';
+    document.getElementById('submitChantierBtn').innerHTML = '<i class="fas fa-save me-1"></i>Enregistrer le chantier';
+    document.getElementById('chantierId').value = '';
+    document.getElementById('coordsSection').style.display = 'none';
+    hideAddressSuggestions();
+});
+
+// Initialisation au chargement de la page
+document.addEventListener('DOMContentLoaded', function() {
+    console.time('PageLoad');
+    
+    setupEventListeners();
+    
+    // Initialisation différée des tooltips
+    setTimeout(() => {
+        const tooltipTriggerList = [].slice.call(document.querySelectorAll('[title]'));
+        const tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl);
+        });
+    }, 100);
+    
+    console.timeEnd('PageLoad');
+});
+</script>
+
+<style>
+.table-actions {
+    white-space: nowrap;
+    width: 160px;
+}
+
+.table-actions .btn-group .btn {
+    border-radius: 0.375rem;
+    margin: 0 1px;
+    transition: all 0.2s ease-in-out;
+}
+
+.table-actions .btn-group .btn:first-child {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.table-actions .btn-group .btn:last-child {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.table-actions .btn-group .btn:not(:first-child):not(:last-child) {
+    border-radius: 0;
+}
+
+/* Effets de hover pour les boutons */
+.btn-outline-primary:hover { 
+    background-color: #0d6efd; 
+    border-color: #0d6efd;
+    color: white; 
+    transform: translateY(-1px);
+}
+
+.btn-outline-info:hover { 
+    background-color: #0dcaf0; 
+    border-color: #0dcaf0;
+    color: white; 
+    transform: translateY(-1px);
+}
+
+.btn-outline-danger:hover { 
+    background-color: #dc3545; 
+    border-color: #dc3545;
+    color: white; 
+    transform: translateY(-1px);
+}
+
+.badge {
+    font-size: 0.75em;
+}
+
+tr {
+    transition: all 0.3s ease;
+}
+
+tr:hover {
+    background-color: rgba(0, 0, 0, 0.02);
+}
+
+/* Style pour la carte */
+#map { 
+    border-radius: 0.375rem; 
+}
+
+.custom-marker {
+    background: transparent;
+    border: none;
+}
+
+/* Style pour les suggestions d'adresse */
+.dropdown-menu {
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid #dee2e6;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.dropdown-item {
+    white-space: normal;
+    word-wrap: break-word;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid #f8f9fa;
+}
+
+.dropdown-item:last-child {
+    border-bottom: none;
+}
+
+.dropdown-item:hover {
+    background-color: #e9ecef;
+    color: #495057;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .table-actions .btn-group {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    
+    .table-actions .btn-group .btn {
+        border-radius: 0.375rem !important;
+        margin: 1px 0;
+    }
+}
+
+/* ========== OPTIMISATIONS PERFORMANCE - AJOUTER À LA FIN ========== */
+.table-responsive {
+    will-change: transform;
+}
+
+.table-striped tbody tr {
+    contain: layout style;
+}
+
+.custom-marker {
+    will-change: transform;
+    backface-visibility: hidden;
+}
+
+#map {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+/* Réduire les animations sur mobile */
+@media (max-width: 768px) {
+    .btn-group .btn {
+        transition: none;
+    }
+    
+    tr {
+        transition: none;
+    }
+}
+
+</style>
+{% endblock %}

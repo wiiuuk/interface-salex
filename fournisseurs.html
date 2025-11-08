@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block title %}Gestion des Fournisseurs{% endblock %}
+{% block header %}Gestion des Fournisseurs{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalFournisseur">
+        <i class="fas fa-plus me-2"></i>Nouveau Fournisseur
+    </button>
+</div>
+
+<!-- Messages flash -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ category }} alert-dismissible fade show">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nom</th>
+                        <th>Adresse</th>
+                        <th>Téléphone</th>
+                        <th>Email</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fournisseur in fournisseurs %}
+                    <tr>
+                        <td>{{ fournisseur.id }}</td>
+                        <td>{{ fournisseur.nom }}</td>
+                        <td>{{ fournisseur.adresse[:50] }}{% if fournisseur.adresse|length > 50 %}...{% endif %}</td>
+                        <td>{{ fournisseur.telephone or '-' }}</td>
+                        <td>{{ fournisseur.email or '-' }}</td>
+                        <td class="table-actions">
+                            <button class="btn btn-sm btn-outline-primary edit-fournisseur-btn" data-id="{{ fournisseur.id }}">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger delete-fournisseur-btn" data-id="{{ fournisseur.id }}">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center">Aucun fournisseur trouvé</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Fournisseur -->
+<div class="modal fade" id="modalFournisseur" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('ajouter_fournisseur') }}" id="formFournisseur">
+                <input type="hidden" name="fournisseur_id" id="fournisseurId">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="modalFournisseurTitle">Nouveau Fournisseur</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Nom du fournisseur *</label>
+                        <input type="text" class="form-control" name="nom" id="fournisseurNom" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Adresse *</label>
+                        <textarea class="form-control" name="adresse" id="fournisseurAdresse" rows="3" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Téléphone</label>
+                        <input type="text" class="form-control" name="telephone" id="fournisseurTelephone">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-control" name="email" id="fournisseurEmail">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary" id="submitFournisseurBtn">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Édition
+    document.querySelectorAll('.edit-fournisseur-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const id = this.getAttribute('data-id');
+            editerFournisseur(id);
+        });
+    });
+    
+    // Suppression
+    document.querySelectorAll('.delete-fournisseur-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const id = this.getAttribute('data-id');
+            supprimerFournisseur(id);
+        });
+    });
+
+    // Reset du modal quand il se ferme
+    document.getElementById('modalFournisseur').addEventListener('hidden.bs.modal', function () {
+        document.getElementById('formFournisseur').reset();
+        document.getElementById('formFournisseur').action = "{{ url_for('ajouter_fournisseur') }}";
+        document.getElementById('modalFournisseurTitle').textContent = 'Nouveau Fournisseur';
+        document.getElementById('submitFournisseurBtn').textContent = 'Enregistrer';
+        document.getElementById('fournisseurId').value = '';
+    });
+});
+
+function editerFournisseur(id) {
+    fetch(`/get_fournisseur/${id}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data) {
+                // Pré-remplir le formulaire
+                document.getElementById('fournisseurId').value = data.id;
+                document.getElementById('fournisseurNom').value = data.nom || '';
+                document.getElementById('fournisseurAdresse').value = data.adresse || '';
+                document.getElementById('fournisseurTelephone').value = data.telephone || '';
+                document.getElementById('fournisseurEmail').value = data.email || '';
+                
+                // Changer l'action du formulaire
+                document.getElementById('formFournisseur').action = "{{ url_for('modifier_fournisseur') }}";
+                document.getElementById('modalFournisseurTitle').textContent = 'Modifier le Fournisseur';
+                document.getElementById('submitFournisseurBtn').textContent = 'Modifier';
+                
+                // Ouvrir le modal
+                const modal = new bootstrap.Modal(document.getElementById('modalFournisseur'));
+                modal.show();
+            }
+        })
+        .catch(error => {
+            console.error('Erreur:', error);
+            alert('Impossible de charger les données du fournisseur');
+        });
+}
+
+function supprimerFournisseur(id) {
+    if (confirm('Êtes-vous sûr de vouloir supprimer ce fournisseur ?')) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = "{{ url_for('supprimer_fournisseur') }}";
+        
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'id';
+        input.value = id;
+        
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+</script>
+{% endblock %}
